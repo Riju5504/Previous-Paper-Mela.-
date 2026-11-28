@@ -6,11 +6,11 @@ const helmet = require("helmet");
 const path = require("path");
 const multer = require("multer");
 const crypto = require("crypto");
-const nodemailer = require("nodemailer");
+const { Resend } = require("resend");
 const { GridFSBucket, ObjectId } = require("mongodb");
 
 const app = express();
-app.set("trust proxy", 1); // CHANGED: correct client IP behind Render's proxy
+app.set("trust proxy", 1);
 
 const PORT = process.env.PORT || 5000;
 const MONGODB_URI = process.env.MONGODB_URI;
@@ -20,10 +20,9 @@ const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || "").trim().toLowerCase();
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "";
 const ADMIN_PASSWORD2 = process.env.ADMIN_PASSWORD2 || "";
 const OTP_SECRET = process.env.OTP_SECRET || "";
-const SMTP_HOST = process.env.SMTP_HOST || "smtp.gmail.com";
-const SMTP_PORT = Number(process.env.SMTP_PORT || 465);
-const SMTP_USER = process.env.SMTP_USER || "";
-const SMTP_PASS = process.env.SMTP_PASS || "";
+const RESEND_API_KEY = process.env.RESEND_API_KEY || "";
+const RESEND_FROM =
+    process.env.RESEND_FROM || "Previous Paper Mela <onboarding@resend.dev>";
 
 // Security middleware
 app.use(helmet({ crossOriginResourcePolicy: false }));
@@ -55,6 +54,46 @@ const upload = multer({
     }
 });
 
+/* ==============================
+   MONGODB SCHEMAS
+============================== */
+
+const paperSchema = new mongoose.Schema(
+    {
+        semester: { type: Number, required: true, min: 1, max: 4 },
+        subject: { type: String, required: true, trim: true },
+        year: { type: Number, required: true },
+        fileName: { type: String, required: true },
+        fileId: { type: mongoose.Schema.Types.ObjectId, required: true },
+        filePath: { type: String, required: true },
+        type: { type: String, enum: ["previous", "live"], default: "previous" }
+    },
+    { timestamps: true }
+);
+
+const Paper = mongoose.model("Paper", paperSchema, "papers");
+
+const downloadActivitySchema = new mongoose.Schema(
+    {
+        userName: { type: String, required: true },
+        email: { type: String, required: true, lowercase: true },
+        sessionId: { type: String, required: true, index: true },
+        semester: { type: Number, required: true },
+        paperId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "Paper",
+            required: true
+        },
+        downloadedAt: { type: Date, default: Date.now }
+    },
+    { timestamps: true }
+);
+
+const DownloadActivity = mongoose.model(
+    "DownloadActivity",
+    downloadActivitySchema
+);
+
 // MongoDB connection
 if (!MONGODB_URI) {
     console.error("MONGODB_URI is missing.");
@@ -72,7 +111,7 @@ mongoose
 
         console.log("MongoDB GridFS is ready.");
 
-        // CHANGED: add missing paper records for PDFs already stored in GridFS
+        // add missing paper records for PDFs already stored in GridFS
         syncPapersFromGridFS();
     })
     .catch((error) => {
@@ -130,16 +169,8 @@ async function syncPapersFromGridFS() {
 const otpStore = new Map();
 const adminSessions = new Map();
 
-// Gmail transporter
-const mailTransporter = nodemailer.createTransport({
-    host: SMTP_HOST,
-    port: SMTP_PORT,
-    secure: SMTP_PORT === 465,
-    auth: {
-        user: SMTP_USER,
-        pass: SMTP_PASS
-    }
-});
+// Resend email client
+const resend = new Resend(RESEND_API_KEY);
 
 // Hash helper for OTP
 function hashOTP(otp) {
@@ -189,8 +220,7 @@ function securityConfigured() {
         ADMIN_PASSWORD &&
         ADMIN_PASSWORD2 &&
         OTP_SECRET &&
-        SMTP_USER &&
-        SMTP_PASS
+        RESEND_API_KEY
     );
 }
 
@@ -206,11 +236,7 @@ function checkLoginRate(ip) {
     const entry = loginRate.get(ip);
 
     if (!entry) {
-        loginRate.set(ip, {
-            count: 1,
-            firstAttempt: now,
-            blockedUntil: 0
-        });
+        loginRate.set(ip, { count: 1, firstAttempt: now, blockedUntil: 0 });
         return true;
     }
 
@@ -235,7 +261,7 @@ function checkLoginRate(ip) {
     return true;
 }
 
-// Admin login: email + 2 passwords, then send OTP
+// Admin login: email + 2 passwords, then send OTP via Resend
 app.post("/api/admin/login", async (req, res) => {
     try {
         const ip = req.ip || req.socket.remoteAddress;
@@ -272,16 +298,10 @@ app.post("/api/admin/login", async (req, res) => {
         // Generate 6-digit OTP
         const otp = crypto.randomInt(100000, 1000000).toString();
 
-        otpStore.set(email, {
-            otpHash: hashOTP(otp),
-            expiresAt: Date.now() + 5 * 60 * 1000,
-            attempts: 0
-        });
-
-        // Send OTP through email
-        await mailTransporter.sendMail({
-            from: `"Previous Paper Mela Admin" <${SMTP_USER}>`,
-            to: ADMIN_EMAIL,
+        // Send OTP through Resend (Resend returns { data, error }, it does not throw)
+        const { data, error } = await resend.emails.send({
+            from: RESEND_FROM,
+            to: [ADMIN_EMAIL],
             subject: "Previous Paper Mela - Admin Verification OTP",
             text: `Your admin verification OTP is ${otp}. It expires in 5 minutes.`,
             html: `
@@ -293,6 +313,24 @@ app.post("/api/admin/login", async (req, res) => {
                     <p>If you did not request this login, ignore this email.</p>
                 </div>
             `
+        });
+
+        if (error) {
+            console.error("Resend error:", error);
+
+            return res.status(500).json({
+                success: false,
+                message: "Unable to send OTP. Check email server configuration."
+            });
+        }
+
+        console.log("OTP email sent via Resend, id:", data && data.id);
+
+        // Store OTP only after email was sent successfully
+        otpStore.set(email, {
+            otpHash: hashOTP(otp),
+            expiresAt: Date.now() + 5 * 60 * 1000,
+            attempts: 0
         });
 
         return res.json({
@@ -465,21 +503,18 @@ app.post(
             const stream = gridFSBucket.openUploadStream(fileName, {
                 id: fileId,
                 contentType: "application/pdf",
-                metadata: {
-                    semester,
-                    subject,
-                    year,
-                    type
-                }
+                metadata: { semester, subject, year, type }
             });
 
             stream.on("error", (error) => {
                 console.error("PDF storage error:", error);
 
-                return res.status(500).json({
-                    success: false,
-                    message: "PDF upload failed."
-                });
+                if (!res.headersSent) {
+                    return res.status(500).json({
+                        success: false,
+                        message: "PDF upload failed."
+                    });
+                }
             });
 
             stream.on("finish", async () => {
@@ -524,90 +559,6 @@ app.post(
             });
         }
     }
-);
-
-/* ==============================
-   MONGODB SCHEMAS
-============================== */
-
-// Paper Schema
-const paperSchema = new mongoose.Schema(
-    {
-        semester: {
-            type: Number,
-            required: true,
-            min: 1,
-            max: 4
-        },
-        subject: {
-            type: String,
-            required: true,
-            trim: true
-        },
-        year: {
-            type: Number,
-            required: true
-        },
-        fileName: {
-            type: String,
-            required: true
-        },
-        fileId: {
-            type: mongoose.Schema.Types.ObjectId,
-            required: true
-        },
-        filePath: {
-            type: String,
-            required: true
-        },
-        type: {
-            type: String,
-            enum: ["previous", "live"],
-            default: "previous"
-        }
-    },
-    { timestamps: true }
-);
-
-const Paper = mongoose.model("Paper", paperSchema, "papers");
-
-// Download Activity Schema
-const downloadActivitySchema = new mongoose.Schema(
-    {
-        userName: {
-            type: String,
-            required: true
-        },
-        email: {
-            type: String,
-            required: true,
-            lowercase: true
-        },
-        sessionId: {
-            type: String,
-            required: true,
-            index: true
-        },
-        semester: {
-            type: Number,
-            required: true
-        },
-        paperId: {
-            type: mongoose.Schema.Types.ObjectId,
-            ref: "Paper",
-            required: true
-        },
-        downloadedAt: {
-            type: Date,
-            default: Date.now
-        }
-    },
-    { timestamps: true }
-);
-
-const DownloadActivity = mongoose.model(
-    "DownloadActivity",
-    downloadActivitySchema
 );
 
 /* ==============================
@@ -671,10 +622,7 @@ app.patch("/api/papers/:id", requireAdmin, async (req, res) => {
                 year: Number(year),
                 type
             },
-            {
-                new: true,
-                runValidators: true
-            }
+            { new: true, runValidators: true }
         );
 
         if (!updatedPaper) {
@@ -842,11 +790,7 @@ app.get("/api/papers", async (req, res) => {
             subject: 1
         });
 
-        res.json({
-            success: true,
-            count: papers.length,
-            papers
-        });
+        res.json({ success: true, count: papers.length, papers });
 
     } catch (error) {
         console.error("Get papers error:", error);
@@ -878,12 +822,7 @@ app.get("/api/papers/semester/:semester", async (req, res) => {
             subject: 1
         });
 
-        res.json({
-            success: true,
-            semester,
-            count: papers.length,
-            papers
-        });
+        res.json({ success: true, semester, count: papers.length, papers });
 
     } catch (error) {
         console.error("Semester papers error:", error);
@@ -917,10 +856,7 @@ app.get("/api/papers/:id", async (req, res) => {
             });
         }
 
-        res.json({
-            success: true,
-            paper
-        });
+        res.json({ success: true, paper });
 
     } catch (error) {
         console.error("Single paper error:", error);
@@ -988,11 +924,7 @@ app.get("/api/downloads/session/:sessionId", async (req, res) => {
             sessionId: req.params.sessionId
         }).sort({ downloadedAt: 1 });
 
-        res.json({
-            success: true,
-            count: activities.length,
-            activities
-        });
+        res.json({ success: true, count: activities.length, activities });
 
     } catch (error) {
         console.error("Session download error:", error);
@@ -1032,4 +964,4 @@ app.use((err, req, res, next) => {
 
 app.listen(PORT, () => {
     console.log(`Previous Paper Mela server running on port ${PORT}`);
-});
+}); 
