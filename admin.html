@@ -1,123 +1,393 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin | Previous Paper Mela</title>
+<link rel="stylesheet" href="css/style.css">
 
-    <meta charset="UTF-8">
+<style>
+body.admin-page {
+    min-height: 100vh;
+    background: radial-gradient(circle at 12% 10%, #243a68 0, transparent 32%),
+                linear-gradient(135deg, #07111f, #101a32 65%, #201438);
+    color: #f4f7ff;
+}
 
-    <meta
-        name="viewport"
-        content="width=device-width, initial-scale=1.0"
-    >
+.admin-wrap {
+    max-width: 1100px;
+    margin: 40px auto;
+    padding: 20px;
+}
 
-    <title>Admin | Previous Paper Mela</title>
+.admin-card {
+    background: rgba(17,28,51,.82);
+    border: 1px solid rgba(139,174,255,.25);
+    border-radius: 22px;
+    padding: clamp(20px,4vw,38px);
+    box-shadow: 0 22px 60px rgba(0,0,0,.25);
+    backdrop-filter: blur(10px);
+}
 
-    <link
-        rel="icon"
-        href="assets/icons/logo.svg"
-        type="image/svg+xml"
-    >
+.admin-card h1 {
+    font-size: clamp(1.8rem,4vw,3rem);
+    margin: 8px 0;
+    background: linear-gradient(90deg,#65d8ff,#b49bff);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
 
-    <link
-        rel="stylesheet"
-        href="css/style.css"
-    >
+.admin-card h2 { margin-top: 25px; }
+.admin-card p { color: #c4cde2; }
 
+.admin-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit,minmax(220px,1fr));
+    gap: 16px;
+}
+
+.admin-card label {
+    display: block;
+    margin: 12px 0 6px;
+    font-weight: 600;
+}
+
+.admin-card input,
+.admin-card select {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 12px;
+    border-radius: 10px;
+    border: 1px solid #42567e;
+    background: #0a1428;
+    color: white;
+    font: inherit;
+}
+
+.admin-card input[type=file] { padding: 9px; }
+
+.admin-card button {
+    margin-top: 15px;
+    padding: 12px 18px;
+    border: 0;
+    border-radius: 11px;
+    color: #081326;
+    background: linear-gradient(90deg,#67d8ff,#9d8aff);
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.admin-card button:disabled {
+    opacity: .55;
+    cursor: wait;
+}
+
+.admin-top {
+    display: flex;
+    justify-content: space-between;
+    gap: 15px;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.message { min-height: 1.4em; margin-top: 12px; }
+.message.success { color: #8df3bb; }
+.message.error { color: #ff9da8; }
+
+.admin-card [hidden] { display: none !important; }
+.backlink { color: #9edcff; }
+.note { font-size: .9rem; color: #b5c3de; }
+.section-tag { letter-spacing: .14em; color: #8ecbff; font-size: .8rem; font-weight: 700; }
+
+/* Paper management */
+.management-tools {
+    display: grid;
+    grid-template-columns: repeat(auto-fit,minmax(200px,1fr));
+    gap: 12px;
+    margin: 18px 0;
+}
+
+.paper-list {
+    display: grid;
+    gap: 12px;
+    margin-top: 15px;
+}
+
+.paper-item {
+    border: 1px solid rgba(139,174,255,.25);
+    background: rgba(7,17,33,.55);
+    border-radius: 14px;
+    padding: 16px;
+}
+
+.paper-item-top {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    align-items: flex-start;
+    flex-wrap: wrap;
+}
+
+.paper-title {
+    font-weight: 700;
+    font-size: 1.05rem;
+}
+
+.paper-meta {
+    color: #b8c6df;
+    font-size: .9rem;
+    margin-top: 6px;
+}
+
+.paper-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.paper-actions button { margin-top: 8px; }
+
+.paper-actions .delete-btn {
+    background: linear-gradient(90deg,#ff8d9d,#ffb2b9);
+    color: #31101a;
+}
+
+.management-count {
+    color: #a8d9ff;
+    font-weight: 700;
+}
+
+/* Edit dialog */
+.edit-dialog {
+    width: min(560px,calc(100% - 32px));
+    border: 1px solid #42567e;
+    border-radius: 18px;
+    background: #101b31;
+    color: #f4f7ff;
+    padding: 22px;
+    box-sizing: border-box;
+}
+
+.edit-dialog::backdrop {
+    background: rgba(0,0,0,.7);
+    backdrop-filter: blur(3px);
+}
+
+.edit-dialog h2 { margin-top: 0; }
+
+.dialog-actions {
+    display: flex;
+    gap: 10px;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+}
+
+.dialog-actions button.secondary {
+    background: #283b5e;
+    color: #e9f2ff;
+}
+
+.admin-card a { color: #9edcff; }
+
+@media(max-width:600px) {
+    .admin-wrap { margin: 15px auto; padding: 12px; }
+    .admin-card { padding: 18px; }
+    .paper-item { padding: 13px; }
+}
+</style>
 </head>
 
 <body class="admin-page">
 
+<header class="site-header">
+    <div class="header-inner">
+        <a href="dashboard.html" class="brand">
+            <img src="assets/icons/logo.svg" class="brand-logo" alt="">
+            <div class="brand-copy">
+                <div class="brand-title">Previous Paper Mela</div>
+                <div class="brand-subtitle">Admin Panel</div>
+            </div>
+        </a>
+    </div>
+</header>
 
-    <header class="site-header">
+<main class="admin-wrap">
+<div class="admin-card">
 
-        <div class="header-inner">
+<div class="admin-top">
+    <div>
+        <div class="section-tag">SECURE ADMIN AREA</div>
+        <h1>Paper Management</h1>
+        <p>Upload, edit, and manage question papers across all semesters.</p>
+    </div>
+    <a class="backlink" href="dashboard.html">← Dashboard</a>
+</div>
 
-            <a
-                href="dashboard.html"
-                class="brand"
-            >
+<!-- ADMIN LOGIN -->
+<section id="adminLoginSection">
+    <h2>Admin Authentication</h2>
+    <p>Enter your authorized email and both passwords. A verification code will be sent to your email.</p>
 
-                <img
-                    src="assets/icons/logo.svg"
-                    class="brand-logo"
-                    alt=""
-                >
+    <form id="adminLoginForm">
+        <label for="adminEmail">Authorized Email</label>
+        <input id="adminEmail" type="email" autocomplete="username" required>
 
-                <div class="brand-copy">
-
-                    <div class="brand-title">
-                        Previous Paper Mela
-                    </div>
-
-                    <div class="brand-subtitle">
-                        Admin Panel
-                    </div>
-
-                </div>
-
-            </a>
-
-        </div>
-
-    </header>
-
-
-    <main>
-
-        <section class="admin-section">
-
-            <div class="section-container">
-
-                <div class="admin-card">
-
-                    <div class="section-kicker">
-                        ADMIN AREA
-                    </div>
-
-                    <h1>
-                        Paper Management
-                    </h1>
-
-                    <p>
-                        This area is reserved for the website
-                        administrator.
-                    </p>
-
-
-                    <div class="admin-notice">
-
-                        <strong>
-                            Coming next:
-                        </strong>
-
-                        <p>
-                            A secure admin system will allow you to
-                            add question papers, select semester,
-                            subject and year, and publish them to
-                            the website.
-                        </p>
-
-                    </div>
-
-
-                    <a
-                        href="dashboard.html"
-                        class="about-button"
-                    >
-                        Back to Dashboard →
-                    </a>
-
-                </div>
-
+        <div class="admin-grid">
+            <div>
+                <label for="adminPassword">Admin Password</label>
+                <input id="adminPassword" type="password" autocomplete="current-password" required>
             </div>
 
-        </section>
+            <div>
+                <label for="adminPassword2">Second Security Password</label>
+                <input id="adminPassword2" type="password" autocomplete="off" required>
+            </div>
+        </div>
 
-    </main>
+        <button type="submit">Verify Credentials &amp; Send OTP</button>
+        <p id="adminLoginMessage" class="message" aria-live="polite"></p>
+    </form>
 
+    <!-- OTP -->
+    <form id="adminOtpForm" hidden>
+        <label for="adminOtp">6-digit email verification code</label>
+        <input id="adminOtp" inputmode="numeric" autocomplete="one-time-code"
+               pattern="[0-9]{6}" maxlength="6" required>
+        <button type="submit">Verify OTP &amp; Login</button>
+        <p id="otpMessage" class="message" aria-live="polite"></p>
+    </form>
+</section>
 
-    <script src="js/admin.js"></script>
+<!-- ADMIN UPLOAD + MANAGEMENT -->
+<section id="adminUploadSection" hidden>
 
+    <div class="admin-top">
+        <h2>Upload Question Paper</h2>
+        <button id="adminLogoutBtn" type="button">Logout</button>
+    </div>
+
+    <!-- Upload form -->
+    <form id="paperUploadForm">
+        <div class="admin-grid">
+            <div>
+                <label for="semester">Semester</label>
+                <select id="semester" name="semester" required>
+                    <option value="">Select semester</option>
+                    <option value="1">Semester 1</option>
+                    <option value="2">Semester 2</option>
+                    <option value="3">Semester 3</option>
+                    <option value="4">Semester 4</option>
+                </select>
+            </div>
+
+            <div>
+                <label for="subject">Subject</label>
+                <input id="subject" name="subject" type="text"
+                       placeholder="Subject name" required>
+            </div>
+
+            <div>
+                <label for="year">Year</label>
+                <input id="year" name="year" type="number"
+                       min="1990" max="2100" placeholder="2024" required>
+            </div>
+        </div>
+
+        <label for="paperType">Paper Type</label>
+        <select id="paperType" name="type">
+            <option value="previous">Previous Year Paper</option>
+            <option value="live">New / Live Paper</option>
+        </select>
+
+        <label for="pdfFile">PDF file (max 20 MB)</label>
+        <input id="pdfFile" name="file" type="file"
+               accept="application/pdf,.pdf" required>
+
+        <button id="uploadPaperBtn" type="submit">Upload PDF</button>
+        <p id="uploadStatus" class="message" aria-live="polite"></p>
+        <p class="note">After upload, the management list refreshes automatically.</p>
+    </form>
+
+    <hr style="border-color:rgba(139,174,255,.2);margin:28px 0">
+
+    <!-- MANAGE ALL PAPERS -->
+    <section id="paperManagementSection">
+        <div class="admin-top">
+            <h2>Manage All Papers</h2>
+            <button id="refreshPapersBtn" type="button">Refresh List</button>
+        </div>
+
+        <p class="note">Admin can edit or delete papers from any semester here.</p>
+
+        <div class="management-tools">
+            <div>
+                <label for="semesterFilter">Filter by semester</label>
+                <select id="semesterFilter">
+                    <option value="all">All Semesters</option>
+                    <option value="1">Semester 1</option>
+                    <option value="2">Semester 2</option>
+                    <option value="3">Semester 3</option>
+                    <option value="4">Semester 4</option>
+                </select>
+            </div>
+
+            <div>
+                <label for="paperSearch">Search subject or year</label>
+                <input id="paperSearch" type="search" placeholder="Search papers...">
+            </div>
+        </div>
+
+        <p id="paperManagementStatus" class="message" aria-live="polite"></p>
+        <p class="management-count" id="paperCount"></p>
+        <div id="paperList" class="paper-list"></div>
+    </section>
+
+</section>
+</div>
+</main>
+
+<!-- EDIT PAPER MODAL -->
+<dialog id="editPaperDialog" class="edit-dialog">
+<form id="editPaperForm">
+    <h2>Edit Paper Details</h2>
+    <input type="hidden" id="editPaperId">
+
+    <div class="admin-grid">
+        <div>
+            <label for="editSemester">Semester</label>
+            <select id="editSemester" required>
+                <option value="1">Semester 1</option>
+                <option value="2">Semester 2</option>
+                <option value="3">Semester 3</option>
+                <option value="4">Semester 4</option>
+            </select>
+        </div>
+
+        <div>
+            <label for="editYear">Year</label>
+            <input id="editYear" type="number" min="2000" max="2100" required>
+        </div>
+    </div>
+
+    <label for="editSubject">Subject</label>
+    <input id="editSubject" type="text" maxlength="150" required>
+
+    <label for="editType">Paper Type</label>
+    <select id="editType">
+        <option value="previous">Previous Year Paper</option>
+        <option value="live">New / Live Paper</option>
+    </select>
+
+    <div class="dialog-actions">
+        <button type="button" class="secondary" id="cancelEditBtn">Cancel</button>
+        <button type="submit" id="saveEditBtn">Save Changes</button>
+    </div>
+
+    <p id="editPaperMessage" class="message" aria-live="polite"></p>
+</form>
+</dialog>
+
+<script src="js/admin.js"></script>
 </body>
-
 </html>
