@@ -1,346 +1,202 @@
+
 document.addEventListener("DOMContentLoaded", () => {
 
-    const userData =
-        localStorage.getItem("ppmUser");
-
+    const userData = localStorage.getItem("ppmUser");
 
     if (!userData) {
-
-        window.location.href =
-            "index.html";
-
+        window.location.href = "index.html";
         return;
     }
-
 
     let user;
 
     try {
-
-        user =
-            JSON.parse(userData);
-
+        user = JSON.parse(userData);
     } catch (error) {
-
         localStorage.removeItem("ppmUser");
-
-        window.location.href =
-            "index.html";
-
+        window.location.href = "index.html";
         return;
     }
-
 
     /*
      * User name
      */
-
-    const userChip =
-        document.getElementById("userChip");
+    const userChip = document.getElementById("userChip");
 
     if (userChip) {
-
-        userChip.textContent =
-            `Welcome, ${user.name}`;
-
+        userChip.textContent = `Welcome, ${user.name}`;
     }
-
 
     /*
      * Logout
      */
-
-    const logoutBtn =
-        document.getElementById("logoutBtn");
+    const logoutBtn = document.getElementById("logoutBtn");
 
     if (logoutBtn) {
-
-        logoutBtn.addEventListener(
-            "click",
-            () => {
-
-                localStorage.removeItem(
-                    "ppmUser"
-                );
-
-                window.location.href =
-                    "index.html";
-
-            }
-        );
-
+        logoutBtn.addEventListener("click", () => {
+            localStorage.removeItem("ppmUser");
+            window.location.href = "index.html";
+        });
     }
 
-
     /*
-     * Read semester from URL.
-     *
-     * Example:
-     * semester.html?sem=1
+     * Read semester from URL
      */
-
-    const params =
-        new URLSearchParams(
-            window.location.search
-        );
-
-
-    const semester =
-        params.get("sem") || "1";
-
+    const params = new URLSearchParams(window.location.search);
+    const semester = params.get("sem") || "1";
 
     const semesterNames = {
-
         "1": "Semester 1",
         "2": "Semester 2",
         "3": "Semester 3",
         "4": "Semester 4"
-
     };
 
-
-    const semesterTitle =
-        document.getElementById(
-            "semesterTitle"
-        );
-
+    const semesterTitle = document.getElementById("semesterTitle");
 
     if (semesterTitle) {
-
         semesterTitle.textContent =
-            semesterNames[semester] ||
-            "Semester";
-
+            semesterNames[semester] || "Semester";
     }
 
-
     /*
-     * Papers
-     *
-     * Papers are now loaded from
-     * the Render backend / MongoDB API.
+     * Papers API - LIVE RENDER BACKEND
      */
-
     const API_BASE_URL =
-        "http://localhost:5000";
+        "https://previous-paper-mela.onrender.com";
 
-
-    const papersList =
-        document.getElementById(
-            "papersList"
-        );
-
-
-    const paperCount =
-        document.getElementById(
-            "paperCount"
-        );
-
-
-    const emptyState =
-        document.getElementById(
-            "emptyState"
-        );
-
+    const papersList = document.getElementById("papersList");
+    const paperCount = document.getElementById("paperCount");
+    const emptyState = document.getElementById("emptyState");
 
     /*
      * Show loading state
      */
-
     if (paperCount) {
-
-        paperCount.textContent =
-            "Loading...";
-
+        paperCount.textContent = "Loading...";
     }
 
+    if (papersList) {
+        papersList.innerHTML = "";
+    }
+
+    if (emptyState) {
+        emptyState.classList.add("hidden");
+    }
 
     /*
-     * Load papers from backend
+     * Load papers from Render
      */
-
-    fetch(
-        `${API_BASE_URL}/api/papers/semester/${semester}`
-    )
+    fetch(`${API_BASE_URL}/api/papers/semester/${semester}`)
         .then(response => {
-
             if (!response.ok) {
-
-                throw new Error(
-                    `Server returned ${response.status}`
-                );
-
+                throw new Error(`Server returned ${response.status}`);
             }
 
             return response.json();
-
         })
         .then(data => {
 
-            const currentPapers =
-                data.papers || [];
-
+            const currentPapers = data.papers || [];
 
             /*
              * Update paper count
              */
-
             if (paperCount) {
-
                 paperCount.textContent =
                     `${currentPapers.length} ${
                         currentPapers.length === 1
                             ? "Paper"
                             : "Papers"
                     }`;
-
             }
-
 
             /*
              * Clear existing papers
              */
-
             if (papersList) {
-
                 papersList.innerHTML = "";
-
             }
-
 
             /*
-             * No papers
+             * No papers available
              */
-
             if (currentPapers.length === 0) {
-
                 if (emptyState) {
-
-                    emptyState.classList.remove(
-                        "hidden"
-                    );
-
+                    emptyState.classList.remove("hidden");
                 }
-
                 return;
             }
-
 
             /*
              * Hide empty state
              */
-
             if (emptyState) {
-
-                emptyState.classList.add(
-                    "hidden"
-                );
-
+                emptyState.classList.add("hidden");
             }
-
 
             /*
              * Generate paper cards
              */
+            currentPapers.forEach((paper, index) => {
 
-            currentPapers.forEach(
-                (paper, index) => {
+                const article = document.createElement("article");
+                article.className = "paper-card";
 
-                    const article =
-                        document.createElement(
-                            "article"
-                        );
+                const fileUrl =
+                    `${API_BASE_URL}${paper.filePath}`;
 
+                article.innerHTML = `
+                    <div class="paper-index">
+                        ${String(index + 1).padStart(2, "0")}
+                    </div>
 
-                    article.className =
-                        "paper-card";
+                    <div class="paper-icon">
+                        PDF
+                    </div>
 
-
-                    /*
-                     * Backend returns:
-                     *
-                     * filePath:
-                     * /api/papers/file/:fileId
-                     */
-
-                    const fileUrl =
-                        `${API_BASE_URL}${paper.filePath}`;
-
-
-                    article.innerHTML = `
-
-                        <div class="paper-index">
-                            ${String(index + 1).padStart(2, "0")}
+                    <div class="paper-details">
+                        <div class="paper-label">
+                            QUESTION PAPER
                         </div>
 
-                        <div class="paper-icon">
-                            PDF
-                        </div>
+                        <h3>
+                            ${paper.subject || paper.fileName}
+                        </h3>
 
-                        <div class="paper-details">
+                        <p>
+                            Academic Year:
+                            <strong>${paper.year}</strong>
+                        </p>
+                    </div>
 
-                            <div class="paper-label">
-                                QUESTION PAPER
-                            </div>
+                    <a
+                        href="${fileUrl}"
+                        class="download-button"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                    >
+                        Download
+                        <span>↓</span>
+                    </a>
+                `;
 
-                            <h3>
-                                ${paper.subject || paper.fileName}
-                            </h3>
-
-                            <p>
-                                Academic Year:
-                                <strong>${paper.year}</strong>
-                            </p>
-
-                        </div>
-
-                        <a
-                            href="${fileUrl}"
-                            class="download-button"
-                            target="_blank"
-                        >
-                            Download
-                            <span>↓</span>
-                        </a>
-
-                    `;
-
-
-                    if (papersList) {
-
-                        papersList.appendChild(
-                            article
-                        );
-
-                    }
-
+                if (papersList) {
+                    papersList.appendChild(article);
                 }
-            );
-
+            });
         })
         .catch(error => {
 
-            console.error(
-                "Error loading papers:",
-                error
-            );
-
+            console.error("Error loading papers:", error);
 
             if (paperCount) {
-
-                paperCount.textContent =
-                    "Unable to load papers";
-
+                paperCount.textContent = "Unable to load papers";
             }
 
             if (emptyState) {
-
-                emptyState.classList.remove(
-                    "hidden"
-                );
-
+                emptyState.classList.remove("hidden");
             }
-
         });
 
 });
